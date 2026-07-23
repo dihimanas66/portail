@@ -1,0 +1,96 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <meta charset="UTF-8">
+    <link rel="stylesheet" type="text/css" href="login.css">
+    <title>Login</title>
+    <style>
+        /* Message d'erreur affiché dans la même page (pas de nouvelle page) */
+        #login-error {
+            display: none;
+            color: #e74c3c;
+            background: rgba(231, 76, 60, 0.1);
+            border: 1px solid #e74c3c;
+            border-radius: 8px;
+            padding: 10px 14px;
+            font-size: 13px;
+            margin-bottom: 14px;
+        }
+        #login-error.show {
+            display: block;
+        }
+    </style>
+</head>
+<body>
+    <div class="login">
+        <form id="loginForm">
+            <h1>Login</h1>
+            <br>
+
+            <div id="login-error"></div>
+
+            <label for="nom">Email</label>
+            <input type="email" id="nom" name="nom" placeholder="entrer votre email..." required>
+            <br>
+
+            <label for="mdp">Mot de passe</label>
+            <input type="password" id="mdp" name="mdp" placeholder="entrer votre mot de passe..." required>
+            <br>
+
+            <button type="submit" id="loginBtn">Login</button>
+            <br>
+        </form>
+    </div>
+
+    <script>
+        const form      = document.getElementById('loginForm');
+        const errorBox  = document.getElementById('login-error');
+        const loginBtn  = document.getElementById('loginBtn');
+
+        form.addEventListener('submit', async function (e) {
+            // On bloque l'envoi normal du formulaire (qui changerait de page)
+            e.preventDefault();
+
+            // On cache l'erreur précédente à chaque nouvelle tentative
+            errorBox.classList.remove('show');
+            errorBox.textContent = '';
+
+            loginBtn.disabled = true;
+            loginBtn.textContent = 'Connexion...';
+
+            try {
+                const response = await fetch('login.php', {
+                    method: 'POST',
+                    body: new FormData(form)
+                });
+
+                // On lit d'abord le texte brut pour pouvoir debugger
+                // si jamais ce n'est pas du JSON pur (BOM, warning PHP, etc.)
+                const rawText = await response.text();
+                let data;
+                try {
+                    data = JSON.parse(rawText);
+                } catch (parseErr) {
+                    console.error('Réponse brute de login.php (non-JSON) :', rawText);
+                    throw new Error('Réponse serveur invalide (voir console).');
+                }
+
+                if (data.success) {
+                    // Seul cas où on quitte la page : la connexion a réussi
+                    window.location.href = data.redirect || 'dashboard.php';
+                } else {
+                    // Erreur : on reste sur login.html, on affiche juste le texte
+                    errorBox.textContent = data.message;
+                    errorBox.classList.add('show');
+                }
+            } catch (err) {
+                errorBox.textContent = 'Erreur de connexion au serveur.';
+                errorBox.classList.add('show');
+            } finally {
+                loginBtn.disabled = false;
+                loginBtn.textContent = 'Login';
+            }
+        });
+    </script>
+</body>
+</html>

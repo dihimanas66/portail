@@ -1,0 +1,82 @@
+body{
+    background: #0f0f0f;
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    min-height: 100vh;
+    margin: 0;
+    font-family: 'Segoe UI', Arial, sans-serif;
+}
+
+.login{
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    background: #1a1a1a;
+    border: 1px solid #2e2e2e;
+    border-radius: 12px;
+    padding: 40px 50px;
+    box-shadow: 0 10px 30px rgba(0,0,0,0.5);
+    width: 260px;
+}
+
+.login h1{
+    color: #ffffff;
+    font-size: 24px;
+    margin-bottom: 20px;
+}
+
+.login label{
+    color: #a0a0a0;
+    align-self: flex-start;
+    font-size: 13px;
+    margin-bottom: 4px;
+}
+
+.login input{
+    width: 100%;
+    padding: 10px 12px;
+    margin-bottom: 16px;
+    border: 1px solid #333;
+    border-radius: 8px;
+    background: #0f0f0f;
+    color: #fff;
+    box-sizing: border-box;
+    outline: none;
+    transition: border-color 0.2s;
+}
+
+.login input:focus{
+    border-color: #6c5ce7;
+}
+
+.login input::placeholder{
+    color: #666;
+}
+
+.login button{
+    width: 100%;
+    padding: 10px;
+    margin-bottom: 10px;
+    border: none;
+    border-radius: 8px;
+    cursor: pointer;
+    font-weight: 600;
+    font-size: 14px;
+    transition: opacity 0.2s;
+}
+
+.login button:hover{
+    opacity: 0.85;
+}
+
+.login button[type="submit"]{
+    background: #6c5ce7;
+    color: #fff;
+}
+
+.login button[type="button"]{
+    background: transparent;
+    color: #a0a0a0;
+    border: 1px solid #333;
+}

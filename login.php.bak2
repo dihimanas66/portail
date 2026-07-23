@@ -1,0 +1,258 @@
+<?php
+session_start();
+
+$url = "http://localhost:8069";
+$db  = "database1";
+
+// Compte technique admin (ykhdem l'ba7t 3la l'employé b nom, avant l'authentification)
+$admin_login = "dihimanas51@gmail.com";
+$admin_pass  = "anasdihim992004A";
+
+require __DIR__ . '/vendor/autoload.php';
+
+use PhpXmlRpc\Client;
+use PhpXmlRpc\Request;
+use PhpXmlRpc\Value;
+
+// ==========================================
+// Fonction qui affiche une popup stylée puis redirige
+// ==========================================
+function showPopup($success, $message, $redirect) {
+    $icon = $success
+        ? '<svg width="48" height="48" viewBox="0 0 24 24" fill="none" stroke="#2ecc71" stroke-width="2"><circle cx="12" cy="12" r="10"/><path d="M8 12l3 3 5-6"/></svg>'
+        : '<svg width="48" height="48" viewBox="0 0 24 24" fill="none" stroke="#e74c3c" stroke-width="2"><circle cx="12" cy="12" r="10"/><path d="M15 9l-6 6M9 9l6 6"/></svg>';
+
+    $color = $success ? "#2ecc71" : "#e74c3c";
+    $title = $success ? "Succès" : "Erreur";
+
+    echo <<<HTML
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="UTF-8">
+<style>
+    body {
+        margin: 0;
+        height: 100vh;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        background: #1a1a1a;
+        font-family: Arial, sans-serif;
+    }
+    .overlay {
+        position: fixed;
+        top: 0; left: 0;
+        width: 100%; height: 100%;
+        background: rgba(0,0,0,0.6);
+        display: flex;
+        align-items: center;
+        justify-content: center;
+    }
+    .popup {
+        background: #2b2b2b;
+        border-radius: 14px;
+        padding: 36px 32px;
+        width: 320px;
+        text-align: center;
+        box-shadow: 0 10px 40px rgba(0,0,0,0.5);
+        border-top: 4px solid $color;
+        animation: pop 0.25s ease-out;
+    }
+    @keyframes pop {
+        from { transform: scale(0.85); opacity: 0; }
+        to   { transform: scale(1); opacity: 1; }
+    }
+    .popup h2 {
+        color: $color;
+        margin: 16px 0 8px;
+        font-size: 20px;
+    }
+    .popup p {
+        color: #ddd;
+        font-size: 14px;
+        line-height: 1.5;
+        margin-bottom: 24px;
+    }
+    .popup button {
+        background: $color;
+        color: #1a1a1a;
+        border: none;
+        padding: 10px 28px;
+        border-radius: 8px;
+        font-size: 14px;
+        font-weight: bold;
+        cursor: pointer;
+    }
+    .popup button:hover {
+        opacity: 0.85;
+    }
+</style>
+</head>
+<body>
+    <div class="overlay">
+        <div class="popup">
+            $icon
+            <h2>$title</h2>
+            <p>$message</p>
+            <button onclick="window.location.href='$redirect'">Continuer</button>
+        </div>
+    </div>
+</body>
+</html>
+HTML;
+    exit;
+}
+
+// ==========================================
+// Traitement du formulaire
+// ==========================================
+if ($_SERVER["REQUEST_METHOD"] == "POST") {
+
+    $nom = trim($_POST['nom']);
+    $mdp = trim($_POST['mdp']);
+
+    $common = new Client($url . "/xmlrpc/2/common");
+    $object = new Client($url . "/xmlrpc/2/object");
+
+    // --------------------------------------------------
+    // ETAPE 1 : authentifier le compte admin technique
+    // (khass lina bach ndozo l'ba7t 3la hr.employee, l'employé
+    //  mazal ma tsna9ch, ma3ndouch le droit ydir des recherches)
+    // --------------------------------------------------
+    $admin_auth_request = new Request('authenticate', [
+        new Value($db, 'string'),
+        new Value($admin_login, 'string'),
+        new Value($admin_pass, 'string'),
+        new Value([], 'struct')
+    ]);
+
+    $admin_response = $common->send($admin_auth_request);
+
+    if ($admin_response->faultCode()) {
+        showPopup(false, "Erreur technique (admin) : " . htmlspecialchars($admin_response->faultString()), 'login.html');
+    }
+
+    $admin_uid = $admin_response->value()->scalarval();
+
+    if (!$admin_uid) {
+        showPopup(false, "Erreur technique : compte admin invalide.", 'login.html');
+    }
+
+    // --------------------------------------------------
+    // ETAPE 2 : chercher l'employé par son nom (name)
+    // on récupère en même temps user_id + les infos à stocker en session
+    // --------------------------------------------------
+    $employee_request = new Request('execute_kw', [
+        new Value($db, 'string'),
+        new Value($admin_uid, 'int'),
+        new Value($admin_pass, 'string'),
+        new Value('hr.employee', 'string'),
+        new Value('search_read', 'string'),
+        new Value([
+            new Value([
+                new Value([
+                    new Value('name', 'string'),
+                    new Value('=', 'string'),
+                    new Value($nom, 'string')
+                ], 'array')
+            ], 'array')
+        ], 'array'),
+        new Value([
+            'fields' => new Value([
+                new Value('user_id', 'string'),
+                new Value('name', 'string'),
+                new Value('work_email', 'string'),
+                new Value('job_title', 'string'),
+            ], 'array')
+        ], 'struct')
+    ]);
+
+    $employee_response = $object->send($employee_request);
+
+    if ($employee_response->faultCode()) {
+        showPopup(false, "Erreur technique (recherche employé) : " . htmlspecialchars($employee_response->faultString()), 'login.html');
+    }
+
+    $employees = $employee_response->value();
+
+    if ($employees->count() == 0) {
+        showPopup(false, "Aucun employé trouvé avec ce nom.", 'login.html');
+    }
+
+    $employee = $employees->arrayMem(0);
+    $user_id_value = $employee->structMem('user_id');
+
+    // user_id d'un Many2one: soit false (kayn 3nda bla compte), soit [id, "nom affiché"]
+    if ($user_id_value->kindOf() !== 'array') {
+        showPopup(false, "Cet employé n'a pas de compte utilisateur lié.", 'login.html');
+    }
+
+    $res_user_id = $user_id_value->arrayMem(0)->scalarval();
+
+    // --------------------------------------------------
+    // ETAPE 3 : lire le login (email) réel de ce res.users
+    // --------------------------------------------------
+    $read_request = new Request('execute_kw', [
+        new Value($db, 'string'),
+        new Value($admin_uid, 'int'),
+        new Value($admin_pass, 'string'),
+        new Value('res.users', 'string'),
+        new Value('read', 'string'),
+        new Value([
+            new Value([
+                new Value($res_user_id, 'int')
+            ], 'array')
+        ], 'array'),
+        new Value([
+            'fields' => new Value([
+                new Value('login', 'string')
+            ], 'array')
+        ], 'struct')
+    ]);
+
+    $read_response = $object->send($read_request);
+
+    if ($read_response->faultCode()) {
+        showPopup(false, "Erreur technique (lecture login) : " . htmlspecialchars($read_response->faultString()), 'login.html');
+    }
+
+    $users = $read_response->value();
+    $login = $users->arrayMem(0)->structMem('login')->scalarval();
+
+    // --------------------------------------------------
+    // ETAPE 4 : authentifier réellement l'utilisateur
+    // avec le vrai login (email) + le mot de passe saisi
+    // --------------------------------------------------
+    $auth_request = new Request('authenticate', [
+        new Value($db, 'string'),
+        new Value($login, 'string'),
+        new Value($mdp, 'string'),
+        new Value([], 'struct')
+    ]);
+
+    $auth_response = $common->send($auth_request);
+
+    if ($auth_response->faultCode()) {
+        showPopup(false, "Erreur de connexion avec Odoo : " . htmlspecialchars($auth_response->faultString()), 'login.html');
+    }
+
+    $uid = $auth_response->value()->scalarval();
+
+    if (!$uid) {
+        showPopup(false, "Nom ou mot de passe incorrect !", 'login.html');
+    } else {
+        $_SESSION['odoo_uid']            = $uid;
+        $_SESSION['odoo_nom']             = $nom;
+        $_SESSION['odoo_pass']            = $mdp;
+        $_SESSION['employee_name']        = $employee->structMem('name')->scalarval();
+        $_SESSION['employee_work_email']  = $employee->structMem('work_email')->scalarval();
+        $_SESSION['employee_job_title']   = $employee->structMem('job_title')->scalarval();
+
+        showPopup(true, "Connexion réussie ! Bienvenue.", 'dashboard.php');
+    }
+
+} else {
+    header("Location: login.html");
+    exit;
+}
